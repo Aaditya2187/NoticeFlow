@@ -1,0 +1,25 @@
+{
+  "schema_version": "1",
+  "source_type": "plain_text",
+  "items": [
+    {
+      "kind": "event",
+      "title": "COL100 Assignment 3",
+      "category": "assignment",
+      "ends_at": "2026-05-28T23:59:00+05:30",
+      "ends_at_resolution": {
+        "recommended": "2026-05-28T23:59:00+05:30",
+        "recommended_label": "Wed 28 May, 11:59 PM",
+        "confidence": 0.9,
+        "alternatives": [],
+        "is_ambiguous": false
+      },
+      "venue": "Moodle",
+      "confidence": 0.85,
+      "evidence_quotes": ["Assignment 3 due 28 May 11:59 PM"],
+      "for_user": true
+    }
+  ],
+  "warnings": [],
+  "raw_summary": "One assignment deadline"
+}

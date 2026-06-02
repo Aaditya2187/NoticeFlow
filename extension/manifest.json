@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "NoticeFlow — Send to Bot",
+  "version": "1.0.0",
+  "description": "Send Google page text to your local NoticeFlow Telegram assistant.",
+  "permissions": ["activeTab", "scripting", "storage", "contextMenus"],
+  "host_permissions": [
+    "http://localhost:8000/*",
+    "http://127.0.0.1:8000/*",
+    "https://*.google.com/*",
+    "https://google.com/*"
+  ],
+  "action": {
+    "default_title": "NoticeFlow",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.google.com/*",
+        "https://google.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
