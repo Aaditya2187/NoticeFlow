@@ -83,6 +83,17 @@ docker compose logs -f bot worker api
 
 Detailed Docker guide: [docs/DOCKER.md](docs/DOCKER.md)
 
+## Google Calendar setup (OAuth)
+
+Short version:
+
+1. Create Google OAuth credentials (Web app) + enable Calendar API.
+2. Put credentials in `.env` and set `ENABLE_CALENDAR_SYNC=true`.
+3. In Telegram: `/connect calendar` and approve.
+4. Save events from the review card → they appear in your Google Calendar.
+
+Full step-by-step guide (including redirect URI): **[docs/SETUP.md](docs/SETUP.md#google-calendar-sync)**.
+
 ## Local Development (without Docker for Python)
 
 You still need Postgres + Redis running.
