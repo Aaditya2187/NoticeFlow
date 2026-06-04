@@ -37,7 +37,14 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://localhost:8000/oauth/google/callback"
     enable_calendar_sync: bool = False
     enable_gmail_sync: bool = False
-    gmail_poll_query: str = "from:iitd.ac.in OR subject:(deadline OR assignment OR quiz OR exam)"
+    # Broad Gmail fetch; ingest decision uses email body + /tailor (see gmail_screen).
+    gmail_poll_query: str = (
+        "from:iitd.ac.in OR "
+        "subject:(deadline OR due OR assignment OR quiz OR exam OR course OR lecture OR "
+        "tutorial OR lab OR workshop OR hackathon OR competition OR talk OR seminar OR "
+        "fest OR registration OR form OR symposium OR placement OR internship)"
+    )
+    gmail_poll_max_age_days: int = 4
 
     api_public_url: str = "http://localhost:8000"
 

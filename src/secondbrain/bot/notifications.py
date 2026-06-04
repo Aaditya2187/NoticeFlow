@@ -7,7 +7,7 @@ from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
-from secondbrain.bot.copy import header, user_facing_error
+from secondbrain.bot.copy import divider, header, muted, user_facing_error
 from secondbrain.bot.keyboards import reminder_action_keyboard
 from secondbrain.bot.personalized import render_confirmation
 from secondbrain.config import get_settings
@@ -16,6 +16,7 @@ from secondbrain.db.repositories.user import UserRepository
 from secondbrain.db.session import async_session_factory
 from secondbrain.db.repositories.ingestion import IngestionRepository
 from secondbrain.extraction.schemas_v1 import ExtractionResultV1
+from secondbrain.integrations.gmail import subject_from_ingestion_text
 from secondbrain.reminders.formatters import format_reminder_message
 
 logger = logging.getLogger(__name__)
@@ -53,12 +54,17 @@ async def send_confirmation_for_ingestion(ingestion_id: uuid.UUID, chat_id: int)
             body = format_confirmation_message(result, overall)
             keyboard = build_confirmation_keyboard(ingestion_id, result)
         else:
+            email_subject = None
+            if ingestion.source_type == "gmail":
+                email_subject = subject_from_ingestion_text(ingestion.raw_text)
             body, keyboard, _, _ = render_confirmation(
                 ingestion_id=ingestion_id,
                 user=user,
                 result=result,
                 overall_confidence=overall,
                 ui_state=dict(extraction.structured.get("_ui", {})),
+                ingestion_channel=ingestion.source_type,
+                email_subject=email_subject,
             )
 
     bot = _bot()
@@ -77,7 +83,7 @@ async def send_notice_failed(chat_id: int, exc: BaseException | None = None, det
         reason = detail or "Please try again in a moment."
     body = (
         f"{header('Could not read notice')}\n"
-        "────────────────\n"
+        f"{divider()}\n"
         f"{reason}"
     )
     bot = _bot()

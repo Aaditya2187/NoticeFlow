@@ -1,5 +1,6 @@
 import logging
 import uuid
+from datetime import datetime, timezone
 
 from aiogram import F, Router
 from aiogram.filters import BaseFilter
@@ -9,9 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from secondbrain.bot.copy import MSG_DISCARDED, MSG_SAVED_NONE, saved_message
 from secondbrain.bot.date_edit import (
     apply_manual_date,
+    looks_like_date_correction,
     parse_date_edit_message,
     parse_manual_date,
     resolve_edit_item_index,
+    ui_confirmation_message_id,
     ui_pending_date_edit,
     ui_set_confirmation_message_id,
     ui_set_pending_date_edit,
@@ -54,11 +57,7 @@ def _write_ui_state(payload: dict, ui: dict) -> None:
 
 
 def _visible_indices(result: ExtractionResultV1, user, ui: dict) -> list[int]:
-    context = build_context(
-        user,
-        override_group=ui.get("group"),
-        show_all=bool(ui.get("show_all", True)),
-    )
+    context = build_context(user, override_group=ui.get("group"), ui=ui)
     return choose_indices(result, context).indices
 
 
@@ -69,6 +68,7 @@ async def _render_and_store(
     ui: dict,
 ) -> tuple[str, object]:
     ingestion_repo = IngestionRepository(session)
+    ingestion = await ingestion_repo.get_by_id(ingestion_id)
     extraction = await ingestion_repo.get_extraction(ingestion_id)
     if extraction is None:
         raise ValueError("No extraction data")
@@ -76,15 +76,24 @@ async def _render_and_store(
     payload = dict(extraction.structured or {})
     result = ExtractionResultV1.model_validate(payload)
     overall = extraction.overall_confidence or 0.0
+    email_subject = None
+    ingestion_channel = ingestion.source_type if ingestion else None
+    if ingestion and ingestion.source_type == "gmail":
+        from secondbrain.integrations.gmail import subject_from_ingestion_text
+
+        email_subject = subject_from_ingestion_text(ingestion.raw_text)
     body, keyboard, _, ui = render_confirmation(
         ingestion_id=ingestion_id,
         user=user,
         result=result,
         overall_confidence=overall,
         ui_state=ui,
+        ingestion_channel=ingestion_channel,
+        email_subject=email_subject,
     )
     _write_ui_state(payload, ui)
     extraction.structured = payload
+    await session.flush()
     return body, keyboard
 
 
@@ -132,7 +141,9 @@ async def handle_confirm_callback(callback: CallbackQuery, session: AsyncSession
 
         if action == "view" and len(parts) >= 4:
             ui["show_all"] = parts[3] == "all"
-            visible = _visible_indices(result, user, ui)
+            if parts[3] not in ("all", "me"):
+                await callback.answer("Unknown view mode")
+                return
         elif action == "grp" and len(parts) >= 4:
             ui["group"] = parts[3].strip()
             ui["show_all"] = False
@@ -266,6 +277,80 @@ async def _apply_date_choice(
         await callback.message.edit_text(body, reply_markup=keyboard)
 
 
+def _message_received_at(message: Message) -> datetime | None:
+    if not message.date:
+        return None
+    dt = message.date
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+async def _apply_date_correction_message(
+    message: Message,
+    session: AsyncSession,
+    ingestion,
+    user,
+) -> bool:
+    """Apply a date phrase to the open review card. Returns True if handled."""
+    ingestion_repo = IngestionRepository(session)
+    extraction = await ingestion_repo.get_extraction(ingestion.id)
+    if extraction is None:
+        await message.answer("This review card expired. Send the notice again.")
+        return True
+
+    payload = dict(extraction.structured or {})
+    ui = _ui_state(payload)
+    result = ExtractionResultV1.model_validate(payload)
+    visible = _visible_indices(result, user, ui)
+
+    item_num, _ = parse_date_edit_message(message.text or "", user.timezone)
+    item_idx = resolve_edit_item_index(
+        item_num,
+        ui_pending_date_edit(ui),
+        visible,
+    )
+    if item_idx is None:
+        await message.answer(
+            "Which event is this for? Tap 📅 Date on the review card first, "
+            "or send <code>1: day after tomorrow</code> if there are multiple events."
+        )
+        return True
+
+    received = _message_received_at(message)
+    parsed = parse_manual_date(message.text or "", user.timezone, received_at=received)
+    if parsed is None:
+        await message.answer(
+            "I couldn't read that date. Try again, e.g. "
+            "<code>day after tomorrow</code>, <code>15 June 2026</code>, or <code>12th june 5pm</code>."
+        )
+        return True
+
+    item = result.items[item_idx]
+    apply_manual_date(item, parsed, user.timezone)
+    ui = ui_set_pending_date_edit(ui, None)
+
+    payload = result.model_dump(mode="json") | {"_ui": ui}
+    extraction.structured = payload
+
+    body, keyboard = await _render_and_store(session, ingestion.id, user, ui)
+    confirm_id = ui_confirmation_message_id(ui) or ui.get("confirm_message_id")
+    if confirm_id and message.bot:
+        try:
+            await message.bot.edit_message_text(
+                body,
+                chat_id=message.chat.id,
+                message_id=confirm_id,
+                reply_markup=keyboard,
+            )
+        except Exception:
+            logger.debug("Could not edit review card message %s", confirm_id)
+    await message.answer(
+        f"Updated <b>{item.title}</b> to the date you sent. Check the review card, then Save selected."
+    )
+    return True
+
+
 class PendingDateEditFilter(BaseFilter):
     async def __call__(self, message: Message, session: AsyncSession) -> bool:
         if not message.from_user or not message.text:
@@ -281,71 +366,51 @@ class PendingDateEditFilter(BaseFilter):
         return ingestion is not None
 
 
-@router.message(PendingDateEditFilter())
-async def handle_manual_date_edit(message: Message, session: AsyncSession) -> None:
-    if not message.from_user or not message.text:
-        return
+class CasualDateCorrectionFilter(BaseFilter):
+    """Follow-up like 'day after tomorrow actually' on a recent review card."""
 
-    user_repo = UserRepository(session)
-    user = await user_repo.get_by_telegram_id(message.from_user.id)
+    async def __call__(self, message: Message, session: AsyncSession) -> bool:
+        if not message.from_user or not message.text:
+            return False
+        if message.text.strip().startswith("/"):
+            return False
+        if not looks_like_date_correction(message.text):
+            return False
+        user = await UserRepository(session).get_by_telegram_id(message.from_user.id)
+        if user is None:
+            return False
+        repo = IngestionRepository(session)
+        if await repo.get_awaiting_with_pending_date_edit(user.id):
+            return False
+        ingestion = await repo.get_latest_awaiting_confirmation(user.id, within_minutes=25)
+        return ingestion is not None
+
+
+@router.message(CasualDateCorrectionFilter())
+async def handle_casual_date_correction(message: Message, session: AsyncSession) -> None:
+    if not message.from_user:
+        return
+    user = await UserRepository(session).get_by_telegram_id(message.from_user.id)
     if user is None:
         return
-
-    ingestion_repo = IngestionRepository(session)
-    ingestion = await ingestion_repo.get_awaiting_with_pending_date_edit(user.id)
+    ingestion = await IngestionRepository(session).get_latest_awaiting_confirmation(
+        user.id, within_minutes=25
+    )
     if ingestion is None:
         return
+    await _apply_date_correction_message(message, session, ingestion, user)
 
-    extraction = await ingestion_repo.get_extraction(ingestion.id)
-    if extraction is None:
-        await message.answer("This review card expired. Send the notice again.")
+
+@router.message(PendingDateEditFilter())
+async def handle_manual_date_edit(message: Message, session: AsyncSession) -> None:
+    if not message.from_user:
         return
-
-    payload = dict(extraction.structured or {})
-    ui = _ui_state(payload)
-    result = ExtractionResultV1.model_validate(payload)
-    visible = _visible_indices(result, user, ui)
-
-    item_num, _ = parse_date_edit_message(message.text, user.timezone)
-    item_idx = resolve_edit_item_index(
-        item_num,
-        ui_pending_date_edit(ui),
-        visible,
+    user = await UserRepository(session).get_by_telegram_id(message.from_user.id)
+    if user is None:
+        return
+    ingestion = await IngestionRepository(session).get_awaiting_with_pending_date_edit(
+        user.id
     )
-    if item_idx is None:
-        await message.answer(
-            "Which event is this for? Tap 📅 Date on the review card first, "
-            "or send <code>1: 15 June 2026</code> if there are multiple events."
-        )
+    if ingestion is None:
         return
-
-    parsed = parse_manual_date(message.text, user.timezone)
-    if parsed is None:
-        await message.answer(
-            "I couldn't read that date. Try again, e.g. "
-            "<code>15 June 2026</code> or <code>12th june 5pm</code>."
-        )
-        return
-
-    item = result.items[item_idx]
-    apply_manual_date(item, parsed, user.timezone)
-    ui = ui_set_pending_date_edit(ui, None)
-
-    payload = result.model_dump(mode="json") | {"_ui": ui}
-    extraction.structured = payload
-
-    body, keyboard = await _render_and_store(session, ingestion.id, user, ui)
-    confirm_id = ui.get("confirm_message_id")
-    if confirm_id and message.bot:
-        try:
-            await message.bot.edit_message_text(
-                body,
-                chat_id=message.chat.id,
-                message_id=confirm_id,
-                reply_markup=keyboard,
-            )
-        except Exception:
-            logger.debug("Could not edit review card message %s", confirm_id)
-    await message.answer(
-        f"Updated <b>{item.title}</b> to the date you sent. Check the review card, then Save selected."
-    )
+    await _apply_date_correction_message(message, session, ingestion, user)

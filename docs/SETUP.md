@@ -90,6 +90,10 @@ Manual token fallback:
 
 Same OAuth client; enable **Gmail API**. Set `ENABLE_GMAIL_SYNC=true`, then `/connect gmail`.
 
+Only emails from the **last 4 days** are ingested (`GMAIL_POLL_MAX_AGE_DAYS`, default `4`) so old quiz notices do not flood the bot.
+
+`GMAIL_POLL_QUERY` casts a wide net; each message is then screened using the email **body** and your **`/tailor`** profile. Quizzes, assignments, and exams are always processed when detected in content; any other dated event is processed when it plausibly matches your tailor interests (not a fixed keyword list).
+
 ## Environment checklist
 
 | Variable | Required | Purpose |

@@ -1,6 +1,6 @@
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -89,6 +89,25 @@ class IngestionRepository:
             if ingestion.id.hex[:12] == short_id:
                 return ingestion
         return None
+
+    async def get_latest_awaiting_confirmation(
+        self,
+        user_id: uuid.UUID,
+        *,
+        within_minutes: int = 20,
+    ) -> Ingestion | None:
+        cutoff = datetime.now(timezone.utc) - timedelta(minutes=within_minutes)
+        result = await self._session.execute(
+            select(Ingestion)
+            .where(
+                Ingestion.user_id == user_id,
+                Ingestion.status == "awaiting_confirmation",
+                Ingestion.received_at >= cutoff,
+            )
+            .order_by(Ingestion.received_at.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
 
     async def get_awaiting_with_pending_date_edit(self, user_id: uuid.UUID) -> Ingestion | None:
         result = await self._session.execute(

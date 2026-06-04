@@ -14,11 +14,12 @@ Users often send one-liners, typos, or shorthand — especially in plain_text:
 
 For these messages you MUST:
 1. Infer the event type and write a clean title (Title Case): "Quiz", "Assignment 3", "COL100 Quiz", "Mid-sem Exam", "Workshop" — NOT the raw typo ("Qu9z", "quz").
-2. Extract the date/time from the same message. Phrases like "12th june", "12/06", "next friday", "tmrw", "tomorrow", "this saturday" are valid — resolve them using received_at and user_timezone.
-3. ALWAYS populate ends_at (ISO8601) AND ends_at_resolution.recommended + recommended_label (human-readable, e.g. "Thu 12 Jun, 5:00 PM IST").
-4. If only a date is given with no time, use end-of-day 23:59 IST for deadlines, or 09:00 IST for exams/events unless context suggests otherwise.
-5. Set category appropriately (quiz, assignment, exam, workshop, etc.).
-6. Put the original user phrase in evidence_quotes.
+2. Extract the date/time from the same message. Phrases like "12th june", "12/06", "next friday", "tmrw", "tomorrow", "day after tomorrow", "this saturday" are valid — resolve them using received_at and user_timezone.
+3. If the user corrects a date in a follow-up (e.g. first "quiz tomorrow", then "day after tomorrow actually"), treat the LATEST date phrase as authoritative — ignore the earlier relative date in that thread.
+4. ALWAYS populate ends_at (ISO8601) AND ends_at_resolution.recommended + recommended_label (human-readable, e.g. "Thu 12 Jun, 5:00 PM IST").
+5. If only a date is given with no time, use end-of-day 23:59 IST for deadlines, or 09:00 IST for exams/events unless context suggests otherwise.
+6. Set category appropriately (quiz, assignment, exam, workshop, etc.).
+7. Put the original user phrase in evidence_quotes.
 
 Do NOT output "Date not confirmed" situations when a date appears anywhere in the message. Parse it.
 
@@ -42,6 +43,19 @@ If ONLY a registration deadline is mentioned (no event date), output one registr
 
 Do NOT merge registration and event into one row when both dates appear in the source.
 
+=== GMAIL (source_type gmail) ===
+
+The source is an academic email. The user may not have read it — give enough context on each event.
+
+- Set raw_summary to one short sentence describing what the email is about (course, fest, department, etc.).
+- For each item, set summary when the email explicitly describes what the event is (topic, format, who should attend).
+  Omit summary if the email only states a title, date, and venue with no extra description.
+- Keep registration_url and action_required when the email mentions forms, apply links, or RSVP.
+- ALWAYS extract quizzes, assignments, exams, and course deadlines with for_user true when they appear in the body
+  (even if the subject line is vague).
+- For any other dated event, set for_user from USER BACKGROUND: true when it plausibly matches anything the user
+  cares about (interests, courses, department, clubs, skills — infer by meaning, not a fixed event-type list).
+
 === FORMAL NOTICES (posters, PDFs, email) ===
 
 Extract only information visible in the source. Do not invent URLs, dates, or venues.
@@ -56,7 +70,8 @@ When a notice lists different rooms/times per group or section, set audience_gro
 
 === PERSONALIZATION ===
 
-Read USER BACKGROUND as free text. When present, set for_user on each item (true/false). When absent, for_user true on all.
+Read USER BACKGROUND as free text. When present, output every dated event and set for_user on each (true/false).
+Do not omit events from the JSON — only use for_user to mark relevance. When absent, for_user true on all.
 
 For fest posters with many activities, list each dated event; use for_user and event_tags — do not output tags as separate items.
 

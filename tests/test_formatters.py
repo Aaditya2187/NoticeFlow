@@ -24,3 +24,4 @@ def test_format_with_item():
     msg = format_confirmation_message(result, 0.85)
     assert "Assignment 3" in msg
     assert "1" in msg
+    assert "Notice review" in msg

@@ -51,6 +51,7 @@ class ExtractionItemV1(BaseModel):
     for_user: bool = True
     eligibility_notes: str | None = None
     item_role: Literal["main", "registration", "submission"] = "main"
+    summary: str | None = None
 
 
 class ExtractionResultV1(BaseModel):
@@ -60,6 +61,7 @@ class ExtractionResultV1(BaseModel):
         "poster",
         "pdf",
         "plain_text",
+        "gmail",
         "instagram_screenshot",
         "instagram_link",
         "web_link",

@@ -107,7 +107,8 @@ How it works:
 
 1. User does OAuth: `/connect gmail`
 2. Worker cron runs every 5 minutes:
-   - Polls Gmail for messages matching `GMAIL_POLL_QUERY`
+   - Polls Gmail for messages matching `GMAIL_POLL_QUERY` and `newer_than:Nd` (default 4 days)
+   - Screens each email (`gmail_screen`) — always ingests coursework/deadlines; optional events use `/tailor` + body
    - Converts email to text
    - Runs the same extraction pipeline as normal text
 3. User gets the same review card in Telegram

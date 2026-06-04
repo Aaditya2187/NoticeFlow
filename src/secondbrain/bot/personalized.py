@@ -25,19 +25,28 @@ def render_confirmation(
     result: ExtractionResultV1,
     overall_confidence: float,
     ui_state: dict | None = None,
+    ingestion_channel: str | None = None,
+    email_subject: str | None = None,
 ):
     ui_state = dict(ui_state or {})
+    previous_visible = list(ui_state.get("visible_indices") or [])
     profile = get_tailor(user)
     context = build_context(
         user,
         override_group=ui_state.get("group"),
-        show_all=bool(ui_state.get("show_all", True)),
+        ui=ui_state,
     )
     decision = choose_indices(result, context)
     groups = available_groups(result)
     can_filter = profile.is_configured()
+    filter_toggle = profile_filter_available(result, can_filter)
 
-    ui_state = sync_visible(ui_state, decision.indices)
+    ui_state = sync_visible(
+        ui_state,
+        decision.indices,
+        previous_visible=previous_visible if previous_visible else None,
+    )
+    ui_state["show_all"] = context.show_all
     visible = decision.indices
     chosen = selected_for_save(ui_state, visible)
 
@@ -48,27 +57,40 @@ def render_confirmation(
         selected_indices=chosen,
         hidden_count=decision.hidden_count,
         filter_reason=decision.reason,
+        ingestion_channel=ingestion_channel,
+        email_subject=email_subject,
     )
+
+    from secondbrain.bot.copy import muted
 
     if decision.needs_group_for_notice:
         body += (
-            "\n\n<i>This notice lists multiple groups. Choose yours below "
-            "(this message only), or send </i><code>&gt;&gt;&gt; group G3</code>"
+            "\n\n"
+            + muted(
+                "Multiple groups on this notice — pick yours below, or send "
+                "<code>&gt;&gt;&gt; group G3</code> for this message only."
+            )
         )
     elif decision.profile_filtered and not context.show_all:
         body += (
-            "\n\n<i>Showing events that match your </i><code>/tailor</code>"
-            "<i> profile. Tap </i><b>Show all events</b><i> to see everything.</i>"
+            "\n\n"
+            + muted(
+                "Showing events that match your <code>/tailor</code> profile. "
+                "Tap <b>Show all events</b> below for the full list."
+            )
         )
-    elif can_filter and context.show_all and profile_filter_available(result, True):
+    elif filter_toggle and context.show_all:
         body += (
-            "\n\n<i>Tap </i><b>For me</b><i> below to filter using your "
-            "</i><code>/tailor</code><i> profile.</i>"
+            "\n\n"
+            + muted("Tap <b>For me</b> to hide events that don't match your profile.")
         )
     elif not profile.is_configured():
         body += (
-            "\n\n<i>Tip: <code>/tailor sample</code> then <code>/tailor set …</code> "
-            "once — we'll highlight events that match you.</i>"
+            "\n\n"
+            + muted(
+                "Set your profile once: <code>/tailor sample</code> then "
+                "<code>/tailor set …</code>"
+            )
         )
 
     keyboard = build_confirmation_keyboard(
@@ -77,7 +99,7 @@ def render_confirmation(
         visible_indices=visible,
         selected_for_save=chosen,
         show_all=context.show_all,
-        profile_filter_available=can_filter,
+        profile_filter_available=filter_toggle,
         group_choices=groups if decision.needs_group_for_notice else None,
         selected_group=context.group,
     )

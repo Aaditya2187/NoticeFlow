@@ -1,16 +1,93 @@
-"""User-facing copy — consistent, professional tone."""
+"""User-facing copy and Telegram HTML layout helpers."""
 
 from html import escape
 
-from secondbrain.branding import APP_NAME
+from secondbrain.branding import APP_NAME, APP_TAGLINE
 
 
 def header(title: str) -> str:
-    return f"◆ <b>{escape(title)}</b>"
+    return f"<b>{escape(title)}</b>"
 
 
 def divider() -> str:
-    return "────────────────"
+    return "━━━━━━━━━━━━━━"
+
+
+def section(title: str) -> str:
+    return f"\n<b>{escape(title)}</b>"
+
+
+def muted(text: str) -> str:
+    return f"<i>{text}</i>"
+
+
+def bullet(text: str) -> str:
+    return f"  · {text}"
+
+
+def cmd_row(command: str, description: str) -> str:
+    return f"<code>{escape(command)}</code>\n   {muted(escape(description))}"
+
+
+def step(number: int, text: str) -> str:
+    return f"  <b>{number}.</b> {text}"
+
+
+def detail_line(label: str, value_html: str) -> str:
+    """Label + value; value_html must already be safe for Telegram HTML."""
+    return f"   <i>{escape(label)}</i>  {value_html}"
+
+
+def events_stat(count: int, selected_count: int) -> str:
+    return (
+        f"<i>Found</i> <b>{count}</b>  ·  "
+        f"<i>Selected</i> <b>{selected_count}</b>"
+    )
+
+
+def build_welcome_message(*, profile_configured: bool) -> str:
+    lines = [
+        header(f"Welcome to {APP_NAME}"),
+        divider(),
+        muted(escape(APP_TAGLINE)),
+        "",
+        section("How it works"),
+        step(1, "Send a notice — text, link, photo, or PDF."),
+        step(2, "Review the card — check date, venue, and links."),
+        step(3, "Save selected — events go to your schedule and reminders."),
+        "",
+        section("Send a notice"),
+        bullet("Paste text or a web link, or send a photo / PDF poster"),
+        bullet("Short lines work: <code>quiz on 12th june</code>"),
+        bullet("This message only: <code>&gt;&gt;&gt; group G3</code> at the top"),
+        "",
+        section("Commands"),
+        cmd_row("/upcoming", "Schedule — filter by quizzes, exams, range, and view"),
+        cmd_row("/tailor", "Your profile — groups, roll, courses, interests"),
+        cmd_row("/tailor sample", "Outline for what to put in your profile"),
+        cmd_row("/digest", "Weekly summary — /digest smart for conflicts and deadlines"),
+        cmd_row("/help", "Full command reference"),
+        "",
+        section("Google"),
+        cmd_row("/connect gmail", "Link Gmail — academic mail becomes review cards"),
+        cmd_row("/connect calendar", "Link Google Calendar — sync saved events"),
+        cmd_row("/gmail_status", "Gmail connection status"),
+        cmd_row("/calendar_status", "Calendar connection status"),
+        "",
+        muted("Send a notice anytime — no command required."),
+    ]
+    if not profile_configured:
+        lines.extend(
+            [
+                "",
+                divider(),
+                section("Getting started"),
+                step(1, "<code>/tailor sample</code> — see what to include in your profile"),
+                step(2, "<code>/tailor set …</code> — one paragraph: groups, roll, interests"),
+                step(3, "Send any notice — you will get a review card to confirm"),
+            ]
+        )
+    return "\n".join(lines)
 
 
 def user_facing_error(exc: BaseException) -> str:
@@ -19,7 +96,7 @@ def user_facing_error(exc: BaseException) -> str:
     if "503" in text or "UNAVAILABLE" in upper or "HIGH DEMAND" in upper:
         return (
             "The AI service is temporarily busy (high demand on Google's side). "
-            "This is not a problem with your bot setup. Please try again in a minute."
+            "Please try again in a minute."
         )
     if "429" in text or "RESOURCE_EXHAUSTED" in upper or "QUOTA" in upper:
         return (
@@ -31,14 +108,15 @@ def user_facing_error(exc: BaseException) -> str:
     if "PDF" in text:
         return text
     return (
-        "We couldn't read this notice right now. "
+        "We could not read this notice right now. "
         "Try again shortly, or send a clearer screenshot or pasted text."
     )
 
 
 MSG_NOTICE_RECEIVED = (
-    f"{header(APP_NAME)}\n"
-    "Reading your notice. I'll send a review card in about 15 seconds."
+    f"{header('Processing notice')}\n"
+    f"{divider()}\n"
+    f"{muted('Reading your message. A review card will arrive in about 15 seconds.')}"
 )
 
 
@@ -46,10 +124,33 @@ def confirmation_intro(count: int, selected_count: int) -> str:
     return (
         f"{header('Notice review')}\n"
         f"{divider()}\n"
-        f"<b>{count}</b> event{'s' if count != 1 else ''} found · "
-        f"<b>{selected_count}</b> selected\n"
-        "<i>Toggle rows below, tap 📅 Date to fix a wrong date, then Save selected.</i>"
+        f"{events_stat(count, selected_count)}\n"
+        f"{muted('Toggle items below · tap Date to correct a time · then Save selected.')}"
     )
+
+
+def gmail_confirmation_intro(
+    count: int,
+    selected_count: int,
+    *,
+    email_subject: str | None = None,
+    email_summary: str | None = None,
+) -> str:
+    lines = [
+        header("Picked up from Gmail"),
+        divider(),
+    ]
+    if email_subject:
+        lines.append(detail_line("Subject", f"<i>{escape(email_subject[:200])}</i>"))
+    if email_summary:
+        lines.append(detail_line("Email", f"<i>{escape(email_summary[:320])}</i>"))
+    lines.append(events_stat(count, selected_count))
+    lines.append(
+        muted(
+            "From your inbox — confirm date, venue, and links below, then Save selected."
+        )
+    )
+    return "\n".join(lines)
 
 
 MSG_NO_EVENTS = (
@@ -63,24 +164,31 @@ MSG_NO_EVENTS = (
 MSG_SAVED = (
     f"{header('Saved')}\n"
     f"{divider()}\n"
-    "Your selected events are on your schedule. "
+    "Your selected events are on your schedule.\n"
     "Open <b>/upcoming</b> to view them."
 )
 
 
 def saved_message(*, calendar_synced: bool = False, calendar_queued: bool = False) -> str:
     lines = [
-        f"{header('Saved')}",
+        header("Saved"),
         divider(),
-        "Your selected events are on your schedule. Open <b>/upcoming</b> to view them.",
+        "Your selected events are on your schedule.",
+        "Open <b>/upcoming</b> to view them.",
     ]
     if calendar_synced:
-        lines.append("\n📅 Also added to your Google Calendar.")
+        lines.append("")
+        lines.append(detail_line("Calendar", "Added to Google Calendar"))
     elif calendar_queued:
+        lines.append("")
         lines.append(
-            "\n📅 Syncing to Google Calendar (with 24h & 2h reminders) — check in a few seconds."
+            detail_line(
+                "Calendar",
+                muted("Syncing to Google Calendar (24h and 2h reminders)"),
+            )
         )
     return "\n".join(lines)
+
 
 MSG_SAVED_NONE = (
     f"{header('Saved')}\n"
@@ -90,15 +198,16 @@ MSG_SAVED_NONE = (
 
 MSG_DISCARDED = (
     f"{header('Discarded')}\n"
-    "This notice was not saved. Send another whenever you're ready."
+    f"{divider()}\n"
+    "This notice was not saved. Send another whenever you are ready."
 )
 
 TAILOR_SAMPLE_OUTLINE = (
-    f"{header('What to put in /tailor')}\n"
+    f"{header('Profile guide')}\n"
     f"{divider()}\n"
-    "Write one paragraph in your own words. You can mention different groups "
-    "or roll numbers for different courses — we read it when processing each notice.\n\n"
-    "<b>Example outline</b> (copy and edit):\n"
+    "Write one paragraph in your own words. Mention groups or roll numbers "
+    "per course — we use it on every notice.\n\n"
+    "<b>Example</b>\n"
     "<blockquote>"
     "B.Tech CSE, 3rd year.\n"
     "COL100 tutorial: Group 2 · ELL101: Group 1.\n"
@@ -106,11 +215,11 @@ TAILOR_SAMPLE_OUTLINE = (
     "Care about: tech talks, hackathons, department fests.\n"
     "Ignore: PhD-only sessions, other departments' mandatory classes."
     "</blockquote>\n\n"
-    "<b>Set yours</b>\n"
-    "<code>/tailor set …</code> — save (replaces previous text)\n"
-    "<code>/tailor append …</code> — add without erasing\n"
-    "<code>/tailor edit</code> — view what you saved\n\n"
-    "All commands: <code>/help</code>"
+    "<b>Commands</b>\n"
+    f"{cmd_row('/tailor set …', 'Replace your profile')}\n"
+    f"{cmd_row('/tailor append …', 'Add without erasing')}\n"
+    f"{cmd_row('/tailor edit', 'View saved profile')}\n\n"
+    "Full guide: <code>/help</code>"
 )
 
 
@@ -120,71 +229,76 @@ def tailor_profile_block(profile) -> str:
     p: TailorProfile = profile
     lines = [
         header("Your profile"),
-        "<i>Used automatically on every notice — you don't repeat this each time.</i>",
         divider(),
+        muted("Applied automatically on every notice."),
         "",
     ]
     if p.context:
         lines.append(f"<blockquote>{escape(p.context[:4000])}</blockquote>")
     else:
-        lines.append("<i>Not set yet.</i> See <code>/tailor sample</code>")
+        lines.append(muted("Not set yet. Start with <code>/tailor sample</code>"))
     lines.extend(
         [
             "",
             divider(),
-            "<code>/tailor set …</code> — replace\n"
-            "<code>/tailor append …</code> — add\n"
-            "<code>/tailor edit</code> — view\n"
-            "<code>/tailor sample</code> — outline\n"
-            "<code>/tailor clear</code> — reset\n\n"
-            "One notice only: <code>&gt;&gt;&gt; group G3</code> at the top of a message",
+            section("Commands"),
+            cmd_row("/tailor set …", "Replace profile text"),
+            cmd_row("/tailor append …", "Add to profile"),
+            cmd_row("/tailor edit", "View profile"),
+            cmd_row("/tailor sample", "Outline and examples"),
+            cmd_row("/tailor clear", "Reset profile"),
+            "",
+            muted("One notice only: <code>&gt;&gt;&gt; group G3</code> at the top of a message"),
         ]
     )
     return "\n".join(lines)
 
 
 TAILOR_HELP = (
-    f"{header('Profile (/tailor)')}\n"
+    f"{header('Profile')}\n"
     f"{divider()}\n"
-    "<code>/tailor</code> — view your paragraph\n"
-    "<code>/tailor sample</code> — what to include\n"
-    "<code>/tailor set …</code> — replace text\n"
-    "<code>/tailor append …</code> — add to text\n"
-    "<code>/tailor edit</code> — view current text\n"
-    "<code>/tailor clear</code> — reset\n\n"
-    "Full bot guide: <code>/help</code>"
+    f"{cmd_row('/tailor', 'View your paragraph')}\n"
+    f"{cmd_row('/tailor sample', 'What to include')}\n"
+    f"{cmd_row('/tailor set …', 'Replace text')}\n"
+    f"{cmd_row('/tailor append …', 'Add to text')}\n"
+    f"{cmd_row('/tailor edit', 'View current text')}\n"
+    f"{cmd_row('/tailor clear', 'Reset')}\n\n"
+    "Full guide: <code>/help</code>"
 )
 
 
 FULL_HELP = (
-    f"{header(f'{APP_NAME} — commands')}\n"
-    f"{divider()}\n\n"
-    "<b>Send a notice</b>\n"
-    "• Paste text or a web link (not Instagram — send a screenshot instead)\n"
-    "• Photo or PDF of a poster\n"
-    "• Optional first line: <code>&gt;&gt;&gt; group G3</code> (this message only)\n\n"
-    "<b>Profile (set once)</b>\n"
-    "<code>/tailor sample</code> — outline of what to write\n"
-    "<code>/tailor set …</code> — your paragraph (groups, roll, interests, etc.)\n"
-    "<code>/tailor</code> — view · <code>/tailor edit</code> — view for editing\n"
-    "<code>/tailor append …</code> — add without erasing\n"
-    "<code>/tailor clear</code> — reset profile\n\n"
-    "<b>Review card</b>\n"
-    "After a notice: toggle events, then <b>For me</b> / <b>Show all events</b> "
-    "to filter using your profile\n\n"
-    "<b>Schedule</b>\n"
-    "<code>/upcoming</code> — filter by type (quizzes, exams…), range, timeline or by-type view\n\n"
-    "<b>Google (optional)</b>\n"
-    "<code>/connect gmail</code> — read academic emails into the bot\n"
-    "<code>/connect calendar</code> — sync saved events to Google Calendar\n"
-    "<code>/calendar_status</code> · <code>/calendar_sync</code> — backfill to Calendar\n"
-    "<code>/gmail_status</code>\n\n"
-    "<b>Weekly digest</b> (Sundays 9:00 AM IST)\n"
-    "<code>/digest</code> — status · <code>/digest classic</code> (default)\n"
-    "<code>/digest smart</code> — 24h + conflicts + tailor + registration deadlines\n\n"
-    "<b>Browser extension</b>\n"
-    "<code>/extension_token</code> — token for local Chrome extension\n\n"
-    "<b>Other</b>\n"
-    "<code>/start</code> — welcome\n"
-    "<code>/help</code> — this message"
+    f"{header(f'{APP_NAME} — guide')}\n"
+    f"{divider()}\n"
+    f"{section('Send a notice')}\n"
+    f"{bullet('Paste text or a web link (Instagram: send a screenshot)')}\n"
+    f"{bullet('Photo or PDF of a poster')}\n"
+    f"{bullet('One line at top: <code>&gt;&gt;&gt; group G3</code> (this message only)')}\n"
+    f"{section('Profile')}\n"
+    f"{cmd_row('/tailor sample', 'Outline of what to write')}\n"
+    f"{cmd_row('/tailor set …', 'Your paragraph — groups, roll, interests')}\n"
+    f"{cmd_row('/tailor', 'View profile')}\n"
+    f"{cmd_row('/tailor edit', 'View for editing')}\n"
+    f"{cmd_row('/tailor append …', 'Add without erasing')}\n"
+    f"{cmd_row('/tailor clear', 'Reset profile')}\n"
+    f"{section('Review card')}\n"
+    f"{bullet('Toggle events · <b>For me</b> / <b>Show all events</b> uses your profile')}\n"
+    f"{section('Schedule')}\n"
+    f"{cmd_row('/upcoming', 'Filter by type, range, timeline or by-type view')}\n"
+    f"{section('Google')}\n"
+    f"{cmd_row('/connect gmail', 'Link Gmail — academic email to review cards')}\n"
+    f"{cmd_row('/connect calendar', 'Link Google Calendar — sync saved events')}\n"
+    f"{cmd_row('/gmail_status', 'Gmail status')}\n"
+    f"{cmd_row('/calendar_status', 'Calendar status')}\n"
+    f"{cmd_row('/calendar_sync', 'Backfill saved events to Calendar')}\n"
+    f"{section('Weekly digest')}\n"
+    f"{muted('Sundays 9:00 AM IST')}\n"
+    f"{cmd_row('/digest', 'Status and settings')}\n"
+    f"{cmd_row('/digest classic', 'Standard week-ahead list')}\n"
+    f"{cmd_row('/digest smart', 'Conflicts, registration deadlines, tailor highlights')}\n"
+    f"{section('Browser extension')}\n"
+    f"{cmd_row('/extension_token', 'Token for the Chrome extension')}\n"
+    f"{section('Other')}\n"
+    f"{cmd_row('/start', 'Welcome and quick start')}\n"
+    f"{cmd_row('/help', 'This guide')}"
 )

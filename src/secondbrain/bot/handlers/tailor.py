@@ -33,13 +33,14 @@ async def _save_context(
     if was_empty:
         await message.answer(
             f"{header('Profile saved')}\n"
-            "We'll read this on every notice you send.\n\n"
-            "Send a notice anytime, or see <code>/help</code> for all commands."
+            f"{divider()}\n"
+            "We will use this on every notice you send.\n\n"
+            "Send a notice anytime, or <code>/help</code> for the full guide."
         )
         return
     note = "<i>Replaced</i> your previous text." if replaced else "<i>Added</i> to your profile."
     await message.answer(
-        f"{header('Profile updated')}\n{note}\n\nView: <code>/tailor edit</code>"
+        f"{header('Profile updated')}\n{divider()}\n{note}\n\nView: <code>/tailor edit</code>"
     )
 
 
@@ -71,7 +72,10 @@ async def cmd_tailor(message: Message, session: AsyncSession) -> None:
 
     if lower == "clear":
         user.preferences = save_tailor(user, TailorProfile())
-        await message.answer(f"{header('Profile cleared')}\nSet up again with <code>/tailor sample</code>.")
+        await message.answer(
+            f"{header('Profile cleared')}\n{divider()}\n"
+            "Set up again with <code>/tailor sample</code>."
+        )
         return
 
     if lower in ("sample", "outline", "example"):

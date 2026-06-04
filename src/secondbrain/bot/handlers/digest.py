@@ -3,7 +3,7 @@ from aiogram.filters import Command
 from aiogram.types import Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from secondbrain.bot.copy import divider, header
+from secondbrain.bot.copy import cmd_row, divider, header, muted
 from secondbrain.db.repositories.user import UserRepository
 from secondbrain.domain.reminder_service import ReminderService
 from secondbrain.reminders.smart_digest import digest_mode_from_preferences
@@ -32,8 +32,8 @@ async def cmd_digest(message: Message, session: AsyncSession) -> None:
         await message.answer(
             f"{header('Weekly digest')}\n"
             f"{divider()}\n"
-            "Mode: <b>classic</b> (original list format)\n\n"
-            "Try smart sections: <code>/digest smart</code>"
+            "Mode  <b>Classic</b>\n\n"
+            f"{cmd_row('/digest smart', 'Detailed sections and conflicts')}"
         )
         return
 
@@ -43,8 +43,9 @@ async def cmd_digest(message: Message, session: AsyncSession) -> None:
         await message.answer(
             f"{header('Weekly digest')}\n"
             f"{divider()}\n"
-            "Mode: <b>smart</b> — due in 24h, conflicts, /tailor highlights\n\n"
-            "Revert anytime: <code>/digest classic</code>"
+            "Mode  <b>Smart</b>\n"
+            f"{muted('Due in 24h, conflicts, registration deadlines, tailor highlights')}\n\n"
+            f"{cmd_row('/digest classic', 'Switch to simple list')}"
         )
         return
 
@@ -70,11 +71,12 @@ async def cmd_digest(message: Message, session: AsyncSession) -> None:
     await message.answer(
         f"{header('Weekly digest')}\n"
         f"{divider()}\n"
-        f"Status: <b>{'on' if enabled else 'off'}</b>\n"
-        f"Mode: <b>{mode}</b>\n"
-        "Sends automatically <b>Sunday 9:00 AM IST</b>.\n\n"
-        "<code>/digest classic</code> — simple list (default)\n"
-        "<code>/digest smart</code> — 24h + conflicts + tailor\n"
-        "<code>/digest preview</code> — send now\n"
-        "<code>/digest disable</code> · <code>/digest enable</code>"
+        f"Status  <b>{'On' if enabled else 'Off'}</b>\n"
+        f"Mode  <b>{mode.title()}</b>\n"
+        f"{muted('Sends Sunday 9:00 AM IST')}\n\n"
+        f"{cmd_row('/digest classic', 'Simple list (default)')}\n"
+        f"{cmd_row('/digest smart', '24h, conflicts, tailor highlights')}\n"
+        f"{cmd_row('/digest preview', 'Send digest now')}\n"
+        f"{cmd_row('/digest disable', 'Turn off')}  ·  "
+        f"<code>/digest enable</code>"
     )

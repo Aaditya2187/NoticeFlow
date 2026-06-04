@@ -1,4 +1,9 @@
-from secondbrain.domain.personalization import PersonalizationContext, choose_indices
+from secondbrain.domain.personalization import (
+    PersonalizationContext,
+    choose_indices,
+    profile_filter_available,
+    ui_show_all,
+)
 from secondbrain.extraction.schemas_v1 import ExtractionItemV1, ExtractionResultV1
 
 
@@ -38,3 +43,19 @@ def test_show_all_returns_everything():
     decision = choose_indices(result, ctx)
     assert decision.indices == [0, 1]
     assert decision.hidden_count == 0
+    assert decision.profile_filtered is False
+
+
+def test_profile_filter_available_when_some_not_for_user():
+    result = ExtractionResultV1(
+        source_type="plain_text",
+        items=[_item("A", for_user=True), _item("B", for_user=False)],
+    )
+    assert profile_filter_available(result, True) is True
+    assert profile_filter_available(result, False) is False
+
+
+def test_ui_show_all_reads_false_explicitly():
+    assert ui_show_all({"show_all": False}) is False
+    assert ui_show_all({"show_all": True}) is True
+    assert ui_show_all({}) is True

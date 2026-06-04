@@ -3,7 +3,7 @@ from aiogram.filters import Command
 from aiogram.types import Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from secondbrain.bot.copy import header
+from secondbrain.bot.copy import cmd_row, divider, header, muted
 from secondbrain.bot.queue import enqueue_calendar_sync
 from secondbrain.config import get_settings
 from secondbrain.db.repositories.calendar_mapping import CalendarMappingRepository
@@ -34,13 +34,17 @@ async def calendar_status(message: Message, session: AsyncSession) -> None:
         )
         await message.answer(
             f"{header('Google Calendar')}\n"
-            f"Connected · calendar <code>{cal_id}</code>\n"
-            f"Auto-sync on save: <b>{sync_label}</b>{extra}"
+            f"{divider()}\n"
+            f"Status  <b>Connected</b>\n"
+            f"Calendar  <code>{cal_id}</code>\n"
+            f"Auto-sync on save  <b>{sync_label}</b>{extra}"
         )
     else:
         await message.answer(
             f"{header('Google Calendar')}\n"
-            "Not connected. Use <code>/connect calendar</code>"
+            f"{divider()}\n"
+            "Status  <b>Not connected</b>\n\n"
+            f"{cmd_row('/connect calendar', 'Link Google Calendar')}"
         )
 
 
@@ -55,9 +59,9 @@ async def calendar_connect(message: Message, session: AsyncSession) -> None:
         url = build_auth_url(state=state, scopes=SCOPE_CALENDAR)
         await message.answer(
             f"{header('Connect Google Calendar')}\n"
-            f"<a href=\"{url}\">Open Google sign-in</a>\n\n"
-            "Or paste tokens manually:\n"
-            "<code>/calendar_connect refresh:YOUR_TOKEN</code>"
+            f"{divider()}\n"
+            f'<a href="{url}">Sign in with Google</a>\n\n'
+            f"{cmd_row('/calendar_connect refresh:TOKEN', 'Manual refresh token')}"
         )
         return
     if not args:
@@ -84,8 +88,10 @@ async def calendar_connect(message: Message, session: AsyncSession) -> None:
         )
     await repo.update_preferences(user, {"google_calendar": payload})
     await message.answer(
-        f"{header('Calendar connected')}\n"
-        "Saved events sync when <code>ENABLE_CALENDAR_SYNC=true</code>."
+        f"{header('Google Calendar')}\n"
+        f"{divider()}\n"
+        "Status  <b>Connected</b>\n"
+        f"{muted('Saved events sync when ENABLE_CALENDAR_SYNC is enabled.')}"
     )
 
 
@@ -99,7 +105,7 @@ async def calendar_disconnect(message: Message, session: AsyncSession) -> None:
         await message.answer("Send /start first.")
         return
     await repo.update_preferences(user, {"google_calendar": {"enabled": False}})
-    await message.answer("Google Calendar disconnected.")
+    await message.answer(f"{header('Google Calendar')}\n{divider()}\nDisconnected.")
 
 
 @router.message(Command("calendar_sync"))
@@ -110,8 +116,8 @@ async def calendar_sync(message: Message, session: AsyncSession) -> None:
     if not settings.enable_calendar_sync:
         await message.answer(
             f"{header('Google Calendar')}\n"
-            "Sync is off. Set <code>ENABLE_CALENDAR_SYNC=true</code> in "
-            "<code>.env</code> and restart the bot and worker."
+            f"{divider()}\n"
+            f"{muted('Sync is off. Set ENABLE_CALENDAR_SYNC=true in .env and restart.')}"
         )
         return
 
@@ -124,7 +130,8 @@ async def calendar_sync(message: Message, session: AsyncSession) -> None:
     if not (conf.get("enabled") and conf.get("refresh_token")):
         await message.answer(
             f"{header('Google Calendar')}\n"
-            "Not connected. Use <code>/connect calendar</code> first."
+            f"{divider()}\n"
+            f"{cmd_row('/connect calendar', 'Link Google Calendar first')}"
         )
         return
 
@@ -141,11 +148,13 @@ async def calendar_sync(message: Message, session: AsyncSession) -> None:
     if queued == 0:
         await message.answer(
             f"{header('Google Calendar')}\n"
-            "All upcoming saved events are already synced (or none to sync)."
+            f"{divider()}\n"
+            f"{muted('All upcoming saved events are already synced, or none to sync.')}"
         )
     else:
         await message.answer(
             f"{header('Google Calendar')}\n"
-            f"Queued <b>{queued}</b> event{'s' if queued != 1 else ''} for sync. "
-            "Check Google Calendar in a few seconds."
+            f"{divider()}\n"
+            f"Queued <b>{queued}</b> event{'s' if queued != 1 else ''} for sync.\n"
+            f"{muted('Check Google Calendar in a few seconds.')}"
         )

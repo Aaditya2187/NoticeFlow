@@ -52,6 +52,7 @@ _DATE_HINT_RE = re.compile(
     r"\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
     r"|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?"
     r"|tomorrow|tmrw|tmr|today|tonight"
+    r"|day\s+after\s+tomorrow|day\s+after\s+tmrw|overmorrow"
     r"|next\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*"
     r"|this\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*"
     r"|\d{1,2}(?:st|nd|rd|th)?\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)"

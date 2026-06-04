@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import logging
 import re
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
 import httpx
@@ -17,6 +18,19 @@ WS_RE = re.compile(r"\s+")
 from secondbrain.branding import GMAIL_PROCESSED_LABEL
 
 PROCESSED_LABEL = GMAIL_PROCESSED_LABEL
+
+
+def build_gmail_list_query(base_query: str, *, max_age_days: int) -> str:
+    """Combine user query with recency filter so old academic mail is not ingested."""
+    q = (base_query or "").strip()
+    if max_age_days < 1:
+        max_age_days = 1
+    recency = f"newer_than:{max_age_days}d"
+    if "newer_than:" in q.lower():
+        return q
+    if q:
+        return f"({q}) {recency}"
+    return recency
 
 
 async def ensure_access_token(gmail_conf: dict) -> str:
@@ -39,10 +53,12 @@ async def list_unprocessed_messages(
     *,
     query: str,
     max_results: int = 10,
+    max_age_days: int = 4,
 ) -> list[dict]:
     token = await ensure_access_token(gmail_conf)
+    scoped_query = build_gmail_list_query(query, max_age_days=max_age_days)
     params = {
-        "q": f"({query}) -label:{PROCESSED_LABEL}",
+        "q": f"({scoped_query}) -label:{PROCESSED_LABEL}",
         "maxResults": max_results,
     }
     headers = {"Authorization": f"Bearer {token}"}
@@ -62,8 +78,27 @@ async def list_unprocessed_messages(
                 params={"format": "full"},
             )
             detail.raise_for_status()
-            detailed.append(detail.json())
+            full = detail.json()
+            if not _message_within_max_age(full, max_age_days=max_age_days):
+                logger.debug(
+                    "Skipping Gmail message %s older than %s days",
+                    msg_id,
+                    max_age_days,
+                )
+                continue
+            detailed.append(full)
         return detailed
+
+
+def subject_from_ingestion_text(text: str | None) -> str | None:
+    """Parse Subject: line from email bodies produced by message_to_plain_text."""
+    if not text:
+        return None
+    for line in text.splitlines()[:3]:
+        if line.lower().startswith("subject:"):
+            subject = line.split(":", 1)[1].strip()
+            return subject or None
+    return None
 
 
 def message_to_plain_text(message: dict) -> tuple[str, str, str]:
@@ -144,7 +179,13 @@ async def _ensure_processed_label(token: str) -> str:
         return create.json()["id"]
 
 
-def message_received_at(message: dict):
+def message_received_at(message: dict) -> datetime | None:
+    internal = message.get("internalDate")
+    if internal is not None:
+        try:
+            return datetime.fromtimestamp(int(internal) / 1000, tz=timezone.utc)
+        except (TypeError, ValueError, OSError):
+            pass
     headers = {
         h["name"].lower(): h["value"]
         for h in message.get("payload", {}).get("headers", [])
@@ -154,6 +195,17 @@ def message_received_at(message: dict):
     if not date_header:
         return None
     try:
-        return parsedate_to_datetime(date_header)
+        dt = parsedate_to_datetime(date_header)
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt
     except (TypeError, ValueError):
         return None
+
+
+def _message_within_max_age(message: dict, *, max_age_days: int) -> bool:
+    received = message_received_at(message)
+    if received is None:
+        return True
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    return received >= cutoff

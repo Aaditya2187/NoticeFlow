@@ -65,6 +65,7 @@ class TaskRepository:
             metadata_={
                 "kind": item.kind,
                 "item_role": item.item_role,
+                "summary": item.summary,
                 "evidence_quotes": item.evidence_quotes,
                 "confidence": item.confidence,
                 "audience_groups": item.audience_groups,

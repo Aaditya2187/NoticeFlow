@@ -10,13 +10,14 @@ WS_RE = re.compile(r"\s+")
 
 INSTAGRAM_HOSTS = ("instagram.com", "instagr.am")
 
+from secondbrain.bot.copy import divider, header, muted
+
 MSG_INSTAGRAM_LINK = (
-    "◆ <b>Instagram links</b>\n"
-    "────────────────\n"
-    "Instagram doesn't expose post text to bots.\n\n"
-    "Please send a <b>screenshot</b> of the post instead, "
-    "or save and upload the image.\n\n"
-    "Optional caption: <code>instagram</code>"
+    f"{header('Instagram links')}\n"
+    f"{divider()}\n"
+    f"{muted('Instagram does not expose post text to bots.')}\n\n"
+    "Send a <b>screenshot</b> of the post instead, or upload the image.\n\n"
+    "Caption: <code>instagram</code>"
 )
 
 

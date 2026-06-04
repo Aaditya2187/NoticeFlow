@@ -1,8 +1,10 @@
 """Format reminder and digest Telegram messages."""
 
 from datetime import datetime
+from html import escape
 from zoneinfo import ZoneInfo
 
+from secondbrain.bot.copy import detail_line, divider, header, muted
 from secondbrain.branding import APP_NAME
 from secondbrain.db.models.task import Task
 
@@ -14,43 +16,50 @@ def format_deadline_ist(dt: datetime, tz_name: str = "Asia/Kolkata") -> str:
 
 def format_reminder_message(task: Task, template: str, tz_name: str) -> str:
     if not task.ends_at:
-        due = "soon"
+        due = muted("soon")
     else:
-        due = format_deadline_ist(task.ends_at, tz_name)
+        due = escape(format_deadline_ist(task.ends_at, tz_name))
 
     if template.startswith("before_"):
         label = template.replace("before_", "").replace("h", " hours").replace("m", " min")
-        header = f"⏰ Due in ~{label}"
+        title = header(f"Due in ~{label}")
     elif template == "morning_of":
-        header = "⏰ Due today"
+        title = header("Due today")
     elif template == "snooze":
-        header = "⏰ Reminder (snoozed)"
+        title = header("Reminder")
     else:
-        header = "⏰ Reminder"
+        title = header("Reminder")
 
     lines = [
-        header,
-        f"<b>{task.title}</b>",
-        f"📅 {due}",
+        title,
+        divider(),
+        f"<b>{escape(task.title)}</b>",
+        detail_line("When", due),
     ]
     if task.venue:
-        lines.append(f"📍 {task.venue}")
+        lines.append(detail_line("Where", escape(task.venue)))
     return "\n".join(lines)
 
 
 def format_weekly_digest(tasks: list[Task], tz_name: str = "Asia/Kolkata") -> str:
     if not tasks:
         return (
-            f"📅 <b>Your week ahead</b> ({APP_NAME})\n\n"
-            "Light week — nothing due in the next 7 days."
+            f"{header('Your week ahead')}\n"
+            f"{divider()}\n"
+            f"{muted(f'Nothing due in the next 7 days. ({APP_NAME})')}"
         )
 
     lines = [
-        f"📅 <b>Your week ahead</b> ({APP_NAME})\n",
-        f"<b>{len(tasks)}</b> deadline(s) this week:\n",
+        header("Your week ahead"),
+        divider(),
+        f"<b>{len(tasks)}</b> deadline{'s' if len(tasks) != 1 else ''} this week",
+        "",
     ]
     for task in tasks:
-        date_str = format_deadline_ist(task.ends_at, tz_name) if task.ends_at else "No date"
-        lines.append(f"• <b>{task.title}</b> — {date_str}")
-    lines.append("\n/upcoming · send more notices anytime")
+        date_str = (
+            escape(format_deadline_ist(task.ends_at, tz_name)) if task.ends_at else "No date"
+        )
+        lines.append(f"  · <b>{escape(task.title)}</b>  —  {date_str}")
+    lines.append("")
+    lines.append(muted("/upcoming · send more notices anytime"))
     return "\n".join(lines)

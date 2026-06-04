@@ -6,6 +6,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from secondbrain.bot.copy import divider, header, muted
 from secondbrain.db.models.task import Task
 
 TOKEN_RE = re.compile(r"\b[A-Z]{2,4}\d{3,4}\b")
@@ -120,9 +121,9 @@ def format_smart_weekly_digest(
     now = now or datetime.now(timezone.utc)
     if not tasks:
         return (
-            "◆ <b>Smart week ahead</b>\n"
-            "────────────────\n"
-            "Light week — nothing due in the next 7 days."
+            f"{header('Smart week ahead')}\n"
+            f"{divider()}\n"
+            f"{muted('Nothing due in the next 7 days.')}"
         )
 
     due_24h = tasks_due_within(tasks, 24, now=now)
@@ -135,9 +136,9 @@ def format_smart_weekly_digest(
     conflicts = find_conflict_pairs(tasks)
 
     lines = [
-        "◆ <b>Smart week ahead</b>",
-        "────────────────",
-        f"<b>{len(tasks)}</b> event(s) this week",
+        header("Smart week ahead"),
+        divider(),
+        f"<b>{len(tasks)}</b> event{'s' if len(tasks) != 1 else ''} this week",
         "",
     ]
 

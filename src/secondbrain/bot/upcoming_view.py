@@ -7,6 +7,9 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from secondbrain.db.models.task import Task
+from html import escape
+
+from secondbrain.bot.copy import detail_line, divider, header, muted
 from secondbrain.domain.task_semantics import (
     SEMANTIC_ICONS,
     SEMANTIC_LABELS,
@@ -100,7 +103,7 @@ def _task_line(task: Task, *, show_date: bool = True) -> str:
         line = f"  {icon} {title}"
     if task.venue and len(line) < 80:
         venue = _compact_title(task.venue, 28)
-        line += f"\n     📍 {venue}"
+        line += f"\n{detail_line('Where', escape(venue))}"
     return line
 
 
@@ -121,10 +124,10 @@ def format_upcoming_message(
 
     if not filtered:
         return (
-            f"◆ <b>Your schedule</b>\n"
-            f"────────────────\n"
+            f"{header('Your schedule')}\n"
+            f"{divider()}\n"
             f"No <b>{cat_label.lower()}</b> in the next <b>{range_label}</b>.\n\n"
-            f"<i>Try another filter or range below.</i>"
+            f"{muted('Try another filter or range below.')}"
         )
 
     total = len(filtered)
@@ -132,10 +135,10 @@ def format_upcoming_message(
     truncated = total > shown
 
     lines = [
-        "◆ <b>Your schedule</b>",
-        "────────────────",
-        f"{range_label} · <b>{cat_label}</b> · {view_label}",
-        f"<i>{total} event{'s' if total != 1 else ''}</i>",
+        header("Your schedule"),
+        divider(),
+        f"<b>{range_label}</b>  ·  <b>{cat_label}</b>  ·  {view_label}",
+        muted(f"{total} event{'s' if total != 1 else ''}"),
         "",
     ]
 
@@ -169,7 +172,7 @@ def format_upcoming_message(
             lines.append(_task_line(task, show_date=True))
 
     if truncated:
-        lines.append(f"<i>Showing {shown} of {total} — narrow with filters.</i>")
+        lines.append(muted(f"Showing {shown} of {total} — narrow with filters."))
     lines.append("")
-    lines.append("<i>Adjust range, type, or view below.</i>")
+    lines.append(muted("Adjust range, type, or view below."))
     return "\n".join(lines).strip()

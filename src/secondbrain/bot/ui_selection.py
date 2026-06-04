@@ -9,18 +9,19 @@ def visible_indices_from_ui(ui: dict, fallback: list[int]) -> list[int]:
 
 
 def selected_for_save(ui: dict, visible: list[int]) -> set[int]:
-    raw = ui.get("selected_for_save")
-    if raw is None:
+    if "selected_for_save" not in ui:
         return set(visible)
-    chosen = {int(i) for i in raw}
-    return chosen & set(visible)
+    return {int(i) for i in ui["selected_for_save"]} & set(visible)
 
 
 def toggle_selection(ui: dict, item_idx: int, visible: list[int]) -> dict:
     ui = dict(ui)
-    current = selected_for_save(ui, visible)
+    if "selected_for_save" not in ui:
+        current = set(visible)
+    else:
+        current = {int(i) for i in ui["selected_for_save"]}
     if item_idx in current:
-        current.remove(item_idx)
+        current.discard(item_idx)
     else:
         current.add(item_idx)
     ui["selected_for_save"] = sorted(current)
@@ -39,12 +40,31 @@ def select_none(ui: dict) -> dict:
     return ui
 
 
-def sync_visible(ui: dict, visible: list[int]) -> dict:
+def sync_visible(ui: dict, visible: list[int], *, previous_visible: list[int] | None = None) -> dict:
     ui = dict(ui)
     ui["visible_indices"] = list(visible)
-    prev = {int(i) for i in ui.get("selected_for_save", [])}
-    if not prev:
+    visible_set = set(visible)
+
+    if "selected_for_save" not in ui:
         ui["selected_for_save"] = list(visible)
-    else:
-        ui["selected_for_save"] = sorted(prev & set(visible))
+        return ui
+
+    prev_selected = {int(i) for i in ui["selected_for_save"]}
+
+    if not prev_selected:
+        # Empty list is intentional (Clear all) — do not re-select everything.
+        if previous_visible is not None and ui_show_all_expanding(previous_visible, visible):
+            ui["selected_for_save"] = list(visible)
+        else:
+            ui["selected_for_save"] = []
+        return ui
+
+    merged = prev_selected & visible_set
+    if previous_visible is not None and ui_show_all_expanding(previous_visible, visible):
+        merged |= visible_set
+    ui["selected_for_save"] = sorted(merged)
     return ui
+
+
+def ui_show_all_expanding(previous_visible: list[int], visible: list[int]) -> bool:
+    return len(visible) > len(previous_visible) and set(previous_visible) < set(visible)

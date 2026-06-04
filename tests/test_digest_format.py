@@ -6,7 +6,8 @@ from secondbrain.reminders.formatters import format_weekly_digest
 
 def test_digest_empty():
     msg = format_weekly_digest([])
-    assert "Light week" in msg
+    assert "Nothing due" in msg
+    assert "week ahead" in msg.lower()
 
 
 def test_digest_lists_tasks():

@@ -11,7 +11,9 @@ from secondbrain.bot.notifications import send_confirmation_for_ingestion, send_
 from secondbrain.config import get_settings
 from secondbrain.db.models.user import User
 from secondbrain.domain.ingestion_service import IngestionService
+from secondbrain.extraction.gmail_screen import should_ingest_gmail_email
 from secondbrain.integrations.gmail import list_unprocessed_messages, mark_processed, message_to_plain_text
+from secondbrain.integrations.gmail_status import record_gmail_poll_checked
 
 logger = logging.getLogger(__name__)
 
@@ -38,11 +40,13 @@ async def poll_user_gmail(session: AsyncSession, user: User) -> int:
         return 0
 
     processed = 0
+    record_gmail_poll_checked(gmail_conf)
     try:
         messages = await list_unprocessed_messages(
             gmail_conf,
             query=settings.gmail_poll_query,
             max_results=5,
+            max_age_days=settings.gmail_poll_max_age_days,
         )
     except Exception:
         logger.exception("Gmail list failed for user %s", user.id)
@@ -56,14 +60,32 @@ async def poll_user_gmail(session: AsyncSession, user: User) -> int:
     for message in messages:
         subject, body, msg_id = message_to_plain_text(message)
         if len(body) < 20:
+            await mark_processed(gmail_conf, msg_id)
             continue
+
+        should_ingest, screen_reason = await should_ingest_gmail_email(
+            subject=subject,
+            body=body,
+            user=user,
+        )
+        if not should_ingest:
+            await mark_processed(gmail_conf, msg_id)
+            logger.info(
+                "Gmail skipped %s for user %s (%s): %s",
+                msg_id,
+                user.id,
+                subject,
+                screen_reason,
+            )
+            continue
+
         dedupe_key = f"email:{msg_id}"
         try:
             ingestion, _, _ = await service.process_text(
                 user=user,
                 text=body,
                 telegram_message_id=dedupe_key,
-                source_type="plain_text",
+                source_type="gmail",
             )
             await session.commit()
             if user.telegram_id:

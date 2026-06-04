@@ -29,6 +29,11 @@ def build_user_prompt(
             "input_mode: casual — user may send one short line with typos "
             '(e.g. "Qu9z on 12th june", "assignment tmrw"). Normalize title and extract date.'
         )
+    elif source_type == "gmail":
+        parts.append(
+            "input_mode: gmail — full email with Subject line. "
+            "Populate raw_summary and per-item summary fields when the message explains each event."
+        )
     if user_context:
         parts.append(f"\n--- USER CONTEXT ---\n{user_context}")
     parts.append(f"\n--- SOURCE TEXT ---\n{source_text}")

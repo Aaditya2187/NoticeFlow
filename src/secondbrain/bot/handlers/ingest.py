@@ -6,8 +6,9 @@ from aiogram.filters import Command
 from aiogram.types import Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from secondbrain.bot.copy import header, user_facing_error
+from secondbrain.bot.copy import divider, header, user_facing_error
 from secondbrain.branding import APP_NAME
+from secondbrain.bot.date_edit import ui_set_confirmation_message_id
 from secondbrain.bot.message_hints import split_text_and_hint
 from secondbrain.bot.personalized import render_confirmation
 from secondbrain.db.repositories.ingestion import IngestionRepository
@@ -36,7 +37,8 @@ async def handle_text_notice(message: Message, session: AsyncSession) -> None:
     if len(body_text) < MIN_TEXT_LENGTH and not message_hint:
         await message.answer(
             f"{header(APP_NAME)}\n"
-            "Please send a longer notice, or type <code>/help</code> for guidance."
+            f"{divider()}\n"
+            "Please send a longer notice, or <code>/help</code> for guidance."
         )
         return
     if len(body_text) < MIN_TEXT_LENGTH:
@@ -77,13 +79,13 @@ async def handle_text_notice(message: Message, session: AsyncSession) -> None:
         )
     except RuntimeError as exc:
         await message.answer(
-            f"{header('Service unavailable')}\n────────────────\n{user_facing_error(exc)}"
+            f"{header('Service unavailable')}\n{divider()}\n{user_facing_error(exc)}"
         )
         return
     except Exception as exc:
         logger.exception("Notice processing failed")
         await message.answer(
-            f"{header('Could not read notice')}\n────────────────\n{user_facing_error(exc)}"
+            f"{header('Could not read notice')}\n{divider()}\n{user_facing_error(exc)}"
         )
         return
 
@@ -99,8 +101,12 @@ async def handle_text_notice(message: Message, session: AsyncSession) -> None:
         ui_state=ui,
     )
     extraction_row = await IngestionRepository(session).get_extraction(ingestion.id)
-    if extraction_row:
+    sent = await message.answer(body, reply_markup=keyboard)
+    if extraction_row and sent:
         payload = dict(extraction_row.structured or {})
+        ui = dict(payload.get("_ui") or {})
+        ui = ui_set_confirmation_message_id(ui, sent.message_id)
+        if source_type == "plain_text":
+            ui["casual_source_text"] = body_text[:500]
         payload["_ui"] = ui
         extraction_row.structured = payload
-    await message.answer(body, reply_markup=keyboard)

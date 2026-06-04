@@ -3,9 +3,10 @@ from aiogram.filters import Command
 from aiogram.types import Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from secondbrain.bot.copy import header
+from secondbrain.bot.copy import cmd_row, divider, header, muted
 from secondbrain.config import get_settings
 from secondbrain.db.repositories.user import UserRepository
+from secondbrain.integrations.gmail_status import format_gmail_last_checked
 from secondbrain.integrations.google_oauth import SCOPE_CALENDAR, SCOPE_GMAIL, build_auth_url
 
 router = Router(name="connect")
@@ -24,9 +25,10 @@ async def cmd_connect(message: Message, session: AsyncSession) -> None:
     if not _oauth_ready():
         await message.answer(
             f"{header('Google connect')}\n"
+            f"{divider()}\n"
             "Set <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, "
             "and <code>GOOGLE_REDIRECT_URI</code> in your environment.\n\n"
-            "Manual fallback: <code>/calendar_connect refresh:…</code>"
+            f"{cmd_row('/calendar_connect refresh:…', 'Manual token fallback')}"
         )
         return
 
@@ -51,9 +53,10 @@ async def cmd_connect(message: Message, session: AsyncSession) -> None:
     label = "Gmail" if service == "gmail" else "Google Calendar"
     await message.answer(
         f"{header(f'Connect {label}')}\n"
-        f"Open this link in your browser, sign in, and approve access:\n\n"
-        f"<a href=\"{url}\">Connect {label}</a>\n\n"
-        f"Then check status: <code>/{service}_status</code>"
+        f"{divider()}\n"
+        f"{muted('Open the link below, sign in, and approve access.')}\n\n"
+        f'<a href="{url}">Sign in with Google</a>\n\n'
+        f"Status: <code>/{service}_status</code>"
     )
 
 
@@ -67,17 +70,21 @@ async def gmail_status(message: Message, session: AsyncSession) -> None:
         return
     conf = (user.preferences or {}).get("gmail", {})
     if conf.get("enabled") and conf.get("refresh_token"):
+        tz = user.timezone if user else "Asia/Kolkata"
         await message.answer(
             f"{header('Gmail')}\n"
-            "Status: <b>connected</b>\n"
-            "New academic emails are checked every 5 minutes.\n"
-            "Disconnect: <code>/gmail_disconnect</code>"
+            f"{divider()}\n"
+            "Status  <b>Connected</b>\n"
+            f"{format_gmail_last_checked(conf, tz)}\n"
+            f"{muted('Polls every 5 minutes · mail from the last 4 days.')}\n\n"
+            f"{cmd_row('/gmail_disconnect', 'Disconnect Gmail')}"
         )
     else:
         await message.answer(
             f"{header('Gmail')}\n"
-            "Status: <b>not connected</b>\n"
-            "Connect: <code>/connect gmail</code>"
+            f"{divider()}\n"
+            "Status  <b>Not connected</b>\n\n"
+            f"{cmd_row('/connect gmail', 'Link Gmail')}"
         )
 
 
@@ -91,4 +98,4 @@ async def gmail_disconnect(message: Message, session: AsyncSession) -> None:
         await message.answer("Send /start first.")
         return
     await repo.update_preferences(user, {"gmail": {"enabled": False}})
-    await message.answer("Gmail disconnected.")
+    await message.answer(f"{header('Gmail')}\n{divider()}\nDisconnected.")

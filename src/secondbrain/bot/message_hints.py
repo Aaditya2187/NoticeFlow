@@ -62,11 +62,9 @@ def initial_ui_state(
     message_hint: str | None = None,
     tailor_configured: bool = False,
 ) -> dict:
+    del tailor_configured  # filtering is opt-in via "For me", not default hidden
     ui = hint_to_ui_patch(message_hint)
-    if tailor_configured and not ui.get("group"):
-        ui.setdefault("show_all", False)
-    else:
-        ui.setdefault("show_all", True)
+    ui.setdefault("show_all", True)
     return ui
 
 

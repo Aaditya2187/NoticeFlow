@@ -141,18 +141,26 @@ async def _process_ingestion(
         from secondbrain.extraction.schemas_v1 import ExtractionResultV1
 
         repo = IngestionRepository(session)
+        ingestion = await repo.get_by_id(ingestion_id)
         extraction = await repo.get_extraction(ingestion_id)
         user = await _ensure_user(message, session)
         if extraction and user:
             result = ExtractionResultV1.model_validate(extraction.structured)
             overall = extraction.overall_confidence or 0.0
             ui = dict(extraction.structured.get("_ui", {}))
+            email_subject = None
+            if ingestion and ingestion.source_type == "gmail":
+                from secondbrain.integrations.gmail import subject_from_ingestion_text
+
+                email_subject = subject_from_ingestion_text(ingestion.raw_text)
             body, keyboard, _, _ui = render_confirmation(
                 ingestion_id=ingestion_id,
                 user=user,
                 result=result,
                 overall_confidence=overall,
                 ui_state=ui,
+                ingestion_channel=ingestion.source_type if ingestion else None,
+                email_subject=email_subject,
             )
             await message.answer(body, reply_markup=keyboard)
             return
