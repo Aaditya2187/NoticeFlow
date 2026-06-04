@@ -28,10 +28,6 @@ Important dates get missed because information is unstructured and scattered.
 4. Store tasks in Postgres and schedule reminders via worker jobs.
 5. Optionally sync to Google Calendar with popup reminders.
 
-## Demo
-
-- Demo GIF: `docs/assets/demo.gif` (add your GIF here)
-- Live link: `https://your-live-url.example` (replace with deployed URL)
 
 ## Features
 
